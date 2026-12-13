@@ -36,25 +36,25 @@ func allow(names []string) grpc.UnaryServerInterceptor {
 
 type service struct {
 	pb.UnimplementedRandomServer
-	source *randomOrg
+	source source
 }
 
 func (s *service) Integers(ctx context.Context, q *pb.IntegersRequest) (*pb.IntegersReply, error) {
 	if q.N < 1 || q.N > 100 || q.Min < -1e9 || q.Max > 1e9 || q.Min >= q.Max {
 		return nil, status.Error(codes.InvalidArgument, "need 1<=n<=100 and -1e9<=min<max<=1e9")
 	}
-	data, err := s.source.integers(ctx, q.N, q.Min, q.Max)
+	data, err := s.source(ctx, q.N, q.Min, q.Max)
 	if errors.Is(err, errLimited) {
 		return nil, status.Error(codes.ResourceExhausted, err.Error())
 	}
 	if err != nil {
-		log.Printf("upstream: %v", err)
+		log.Printf("source: %v", err)
 		return nil, status.Error(codes.Unavailable, "random source unavailable")
 	}
 	return &pb.IntegersReply{Data: data}, nil
 }
 
-func newServer(creds credentials.TransportCredentials, src *randomOrg, names []string) *grpc.Server {
+func newServer(creds credentials.TransportCredentials, src source, names []string) *grpc.Server {
 	s := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(allow(names)))
 	pb.RegisterRandomServer(s, &service{source: src})
 	return s

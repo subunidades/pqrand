@@ -1,4 +1,4 @@
-// pqrand serves RANDOM.ORG integers over post-quantum mutual TLS.
+// pqrand serves secure random integers over post-quantum mutual TLS.
 package main
 
 import (
@@ -67,13 +67,17 @@ func load(dir, name string) (tls.Certificate, *x509.CertPool, error) {
 }
 
 func serve() error {
-	key := os.Getenv("RANDOM_ORG_API_KEY")
-	if key == "" {
-		return errors.New("set RANDOM_ORG_API_KEY")
+	src, err := pickSource(os.Getenv("RANDOM_SOURCE"), os.Getenv("RANDOM_ORG_API_KEY"))
+	if err != nil {
+		return err
 	}
 	names := os.Getenv("ALLOWED_CLIENTS")
 	if names == "" {
 		names = "alice"
+	}
+	allowed := strings.Split(names, ",")
+	for i := range allowed {
+		allowed[i] = strings.TrimSpace(allowed[i])
 	}
 	creds, err := serverCreds(dir)
 	if err != nil {
@@ -84,8 +88,21 @@ func serve() error {
 		return err
 	}
 	log.Printf("listening on %s", addr)
-	src := newRandomOrg("https://api.random.org/json-rpc/4/invoke", key)
-	return newServer(creds, src, strings.Split(names, ",")).Serve(l)
+	return newServer(creds, src, allowed).Serve(l)
+}
+
+// pickSource never falls back: asking for RANDOM.ORG without a key is an error.
+func pickSource(name, key string) (source, error) {
+	switch name {
+	case "", "local":
+		return integers, nil
+	case "randomorg":
+		if key == "" {
+			return nil, errors.New("set RANDOM_ORG_API_KEY")
+		}
+		return newRandomOrg("https://api.random.org/json-rpc/4/invoke", key).integers, nil
+	}
+	return nil, fmt.Errorf("RANDOM_SOURCE must be local or randomorg, not %q", name)
 }
 
 func request() error {
