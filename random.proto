@@ -1,0 +1,15 @@
+syntax = "proto3";
+package random;
+option go_package = "pqrand/proto";
+
+service Random {
+  rpc Integers (IntegersRequest) returns (IntegersReply);
+}
+message IntegersRequest {
+  int32 n = 1;
+  int32 min = 2;
+  int32 max = 3;
+}
+message IntegersReply {
+  repeated int32 data = 1;
+}
